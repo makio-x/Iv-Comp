@@ -3,9 +3,18 @@ import React, { useState } from 'react';
 interface PotencyChartProps {
   potency: number;
   history: { t: number; v: number }[];
+  embedded?: boolean;
+  title?: string;
+  subtitle?: string;
 }
 
-export const PotencyChart: React.FC<PotencyChartProps> = ({ potency, history }) => {
+export const PotencyChart: React.FC<PotencyChartProps> = ({
+  potency,
+  history,
+  embedded = false,
+  title = 'Active drug potency trend',
+  subtitle = 'Illustrative trend over contact time (not a laboratory assay)',
+}) => {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const pct = Math.round(potency * 100);
@@ -38,15 +47,17 @@ export const PotencyChart: React.FC<PotencyChartProps> = ({ potency, history }) 
   const hovered = hoverIdx !== null && points[hoverIdx] ? points[hoverIdx] : null;
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+    <div
+      className={
+        embedded
+          ? ''
+          : 'rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4'
+      }
+    >
       <div className="flex items-baseline justify-between gap-4 mb-2">
         <div>
-          <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-            Active drug potency trend
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Illustrative trend over contact time (not a laboratory assay)
-          </p>
+          <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200">{title}</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>
         </div>
         <div className={`font-mono tabular-nums text-lg font-semibold ${statusTone.text}`}>
           {pct}%

@@ -7,6 +7,8 @@ import {
   PredictionKey,
   SolutionItem,
 } from '../data/ivData';
+import { Translations } from '../data/i18n';
+import { PotencyChart } from './PotencyChart';
 
 interface SimulationResultCardProps {
   visible: boolean;
@@ -15,6 +17,9 @@ interface SimulationResultCardProps {
   solutionB: SolutionItem;
   rule: CompatibilityRule | null;
   mode: CombinationMode;
+  potency: number;
+  potencyHistory: { t: number; v: number }[];
+  t: Translations;
   lastPrediction: {
     predicted: PredictionKey;
     correct: boolean;
@@ -29,6 +34,9 @@ export const SimulationResultCard: React.FC<SimulationResultCardProps> = ({
   solutionB,
   rule,
   mode,
+  potency,
+  potencyHistory,
+  t,
   lastPrediction,
 }) => {
   if (!visible) return null;
@@ -65,7 +73,7 @@ export const SimulationResultCard: React.FC<SimulationResultCardProps> = ({
         why: 'No record for this pair in this simplified 20-item dataset. That is not a green light: treat it as unverified.',
         tip: 'Use separate lines or flush between agents until a current clinical reference confirms compatibility for your exact products and concentrations.',
         containerClass:
-          'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/90',
+          'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900',
         labelClass: 'text-slate-700 dark:text-slate-300',
       }
     : rule.status === 'bad'
@@ -75,7 +83,7 @@ export const SimulationResultCard: React.FC<SimulationResultCardProps> = ({
           why: rule.why,
           tip: rule.tip,
           containerClass:
-            'border-rose-300 dark:border-rose-900/80 bg-rose-50/60 dark:bg-rose-950/25',
+            'border-rose-300 dark:border-rose-900/80 bg-rose-50/40 dark:bg-rose-950/20',
           labelClass: 'text-rose-700 dark:text-rose-400',
         }
       : rule.status === 'caution'
@@ -85,7 +93,7 @@ export const SimulationResultCard: React.FC<SimulationResultCardProps> = ({
             why: rule.why,
             tip: rule.tip,
             containerClass:
-              'border-amber-300 dark:border-amber-800/80 bg-amber-50/60 dark:bg-amber-950/25',
+              'border-amber-300 dark:border-amber-800/80 bg-amber-50/40 dark:bg-amber-950/20',
             labelClass: 'text-amber-800 dark:text-amber-300',
           }
         : {
@@ -94,7 +102,7 @@ export const SimulationResultCard: React.FC<SimulationResultCardProps> = ({
             why: rule.why,
             tip: rule.tip,
             containerClass:
-              'border-emerald-300 dark:border-emerald-800/80 bg-emerald-50/60 dark:bg-emerald-950/25',
+              'border-emerald-300 dark:border-emerald-800/80 bg-emerald-50/40 dark:bg-emerald-950/20',
             labelClass: 'text-emerald-800 dark:text-emerald-300',
           };
 
@@ -102,41 +110,63 @@ export const SimulationResultCard: React.FC<SimulationResultCardProps> = ({
     <div
       role="status"
       aria-live="polite"
-      className={`rounded-xl border p-4 space-y-2.5 ${statusMeta.containerClass}`}
+      className={`rounded-xl border overflow-hidden ${statusMeta.containerClass}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className={`text-xs font-semibold ${statusMeta.labelClass}`}>
-          {statusMeta.label}
-        </span>
-        {lastPrediction && (
-          <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
-            Predicted {PREDICTION_LABELS[lastPrediction.predicted]}:{' '}
-            <strong
-              className={
-                lastPrediction.correct
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-rose-700 dark:text-rose-400'
-              }
-            >
-              {lastPrediction.correct ? 'correct' : 'not quite'}
-            </strong>{' '}
-            · Streak {lastPrediction.streak}
-          </span>
-        )}
+      <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80 dark:divide-slate-800">
+        {/* Left: Compatibility Result Details */}
+        <div className="lg:col-span-7 p-4 sm:p-5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className={`text-xs font-semibold ${statusMeta.labelClass}`}>
+              {statusMeta.label}
+            </span>
+            {lastPrediction && (
+              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                Predicted {PREDICTION_LABELS[lastPrediction.predicted]}:{' '}
+                <strong
+                  className={
+                    lastPrediction.correct
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-rose-700 dark:text-rose-400'
+                  }
+                >
+                  {lastPrediction.correct ? 'correct' : 'not quite'}
+                </strong>{' '}
+                · {t.streakLabel} {lastPrediction.streak}
+              </span>
+            )}
+          </div>
+
+          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+            {statusMeta.title}
+          </h3>
+
+          <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+            {statusMeta.why}
+          </p>
+
+          <div className="rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white/85 dark:bg-slate-900/75 px-3 py-2.5 text-sm text-slate-800 dark:text-slate-200">
+            <span className="font-semibold text-slate-900 dark:text-slate-100">
+              {t.bedsideTip}:{' '}
+            </span>
+            {statusMeta.tip}
+          </div>
+
+          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            {modeContext}
+          </p>
+        </div>
+
+        {/* Right: Merged Active Drug Potency Curve */}
+        <div className="lg:col-span-5 p-4 sm:p-5 bg-white/75 dark:bg-slate-900/75 flex flex-col justify-center">
+          <PotencyChart
+            embedded
+            potency={potency}
+            history={potencyHistory}
+            title={t.potencyTrend}
+            subtitle={t.potencySubtitle}
+          />
+        </div>
       </div>
-
-      <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 leading-snug">
-        {statusMeta.title}
-      </h3>
-
-      <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{statusMeta.why}</p>
-
-      <div className="rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/70 px-3 py-2.5 text-sm text-slate-800 dark:text-slate-200">
-        <span className="font-semibold text-slate-900 dark:text-slate-100">Bedside tip: </span>
-        {statusMeta.tip}
-      </div>
-
-      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{modeContext}</p>
     </div>
   );
 };

@@ -412,14 +412,14 @@ export const POTENCY_TARGETS: Record<CompatibilityStatus, Partial<Record<VisualE
 };
 
 export const PRESETS: PresetPair[] = [
-  { a: 'PHT', b: 'D5W', label: 'Phenytoin + D5W', status: 'bad' },
-  { a: 'PHT', b: 'NS', label: 'Phenytoin + NS', status: 'caution' },
-  { a: 'CRO', b: 'LR', label: 'Ceftriaxone + LR', status: 'bad' },
-  { a: 'DZP', b: 'NS', label: 'Diazepam + NS', status: 'bad' },
+  { a: 'D5W', b: 'PHT', label: 'D5W + Phenytoin', status: 'bad' },
+  { a: 'NS', b: 'PHT', label: 'NS + Phenytoin', status: 'caution' },
+  { a: 'LR', b: 'CRO', label: 'LR + Ceftriaxone', status: 'bad' },
+  { a: 'NS', b: 'DZP', label: 'NS + Diazepam', status: 'bad' },
   { a: 'NaB', b: 'DBT', label: 'Bicarb + Dobutamine', status: 'bad' },
-  { a: 'AMP', b: 'D5W', label: 'Ampicillin + D5W', status: 'caution' },
+  { a: 'D5W', b: 'AMP', label: 'D5W + Ampicillin', status: 'caution' },
   { a: 'CaG', b: 'MIN', label: 'Calcium + Minocycline', status: 'bad' },
-  { a: 'AMP', b: 'NS', label: 'Ampicillin + NS', status: 'ok' },
+  { a: 'NS', b: 'AMP', label: 'NS + Ampicillin', status: 'ok' },
   { a: 'PRO', b: 'MDZ', label: 'Propofol + Midazolam', status: 'caution' },
 ];
 

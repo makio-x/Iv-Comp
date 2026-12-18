@@ -1,19 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeftRight,
   BookOpen,
   Calculator,
   ClipboardCheck,
   FlaskConical,
   Grid3x3,
-  Moon,
-  Play,
+  Settings,
   Shuffle,
-  Sun,
   X,
 } from 'lucide-react';
 import {
-  COMBINATION_MODES,
   CombinationMode,
   CompatibilityRule,
   EFFECT_CAPTIONS,
@@ -29,19 +25,19 @@ import {
   getCompatibilityRule,
   getItemDisplayColor,
 } from './data/ivData';
+import { Language, TRANSLATIONS } from './data/i18n';
 import {
   BlobState,
   IvApparatus,
   ParticleState,
   SimulationSnapshot,
 } from './components/IvApparatus';
-import { PotencyChart } from './components/PotencyChart';
 import { SimulationResultCard } from './components/SimulationResultCard';
 import { CompatibilityMatrix } from './components/CompatibilityMatrix';
 import { AgentReference } from './components/AgentReference';
 import { InfusionCalculator } from './components/InfusionCalculator';
 import { PharmacologyQuiz } from './components/PharmacologyQuiz';
-import { SolutionPicker } from './components/SolutionPicker';
+import { SettingsModal } from './components/SettingsModal';
 import { soundEngine } from './utils/soundEngine';
 
 type ActiveSection = 'simulator' | 'matrix' | 'calculator' | 'reference' | 'quiz';
@@ -209,8 +205,22 @@ function toSnapshot(s: InternalSimState): SimulationSnapshot {
 const THEME_STORAGE_KEY = 'iv_lab_theme';
 const STREAK_STORAGE_KEY = 'iv_lab_streak';
 const SOUND_STORAGE_KEY = 'iv_lab_sound_enabled';
+const LANGUAGE_STORAGE_KEY = 'iv_lab_language';
+const AUTORUN_STORAGE_KEY = 'iv_lab_autorun';
+const VISUAL_FX_STORAGE_KEY = 'iv_lab_visual_fx';
+const EDU_ALERTS_STORAGE_KEY = 'iv_lab_edu_alerts';
+const QUIZ_BEST_SCORE_KEY = 'iv_lab_best_quiz_score';
 
 export default function App() {
+  const [language, setLanguage] = useState<Language>(() => {
+    try {
+      const saved = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+      return saved === 'ar' ? 'ar' : 'en';
+    } catch {
+      return 'en';
+    }
+  });
+
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY);
@@ -231,10 +241,39 @@ export default function App() {
     }
   });
 
+  const [autoRunOnSelect, setAutoRunOnSelect] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(AUTORUN_STORAGE_KEY);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  const [visualEffectsEnabled, setVisualEffectsEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(VISUAL_FX_STORAGE_KEY);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  const [showEducationalAlerts, setShowEducationalAlerts] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(EDU_ALERTS_STORAGE_KEY);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
   const [activeSection, setActiveSection] = useState<ActiveSection>('simulator');
   const [showRestrictionsModal, setShowRestrictionsModal] = useState(false);
-  const [solutionAId, setSolutionAId] = useState('CRO');
-  const [solutionBId, setSolutionBId] = useState('LR');
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [quizResetNonce, setQuizResetNonce] = useState(0);
+  const [solutionAId, setSolutionAId] = useState('LR');
+  const [solutionBId, setSolutionBId] = useState('CRO');
   const [mode, setMode] = useState<CombinationMode>('y');
   const [timeScale, setTimeScale] = useState(1);
   const [flowRatePct, setFlowRatePct] = useState(100);
@@ -260,7 +299,7 @@ export default function App() {
   } | null>(null);
 
   const pendingPredictionRef = useRef<PredictionKey | null>(null);
-  const simRef = useRef<InternalSimState>(createInitialSimState('CRO', 'LR', 'y'));
+  const simRef = useRef<InternalSimState>(createInitialSimState('LR', 'CRO', 'y'));
   const [simSnapshot, setSimSnapshot] = useState<SimulationSnapshot>(() =>
     toSnapshot(simRef.current)
   );
@@ -292,6 +331,17 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
+    root.lang = language;
+    root.dir = language === 'ar' ? 'rtl' : 'ltr';
+    try {
+      localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [language]);
+
+  useEffect(() => {
+    const root = document.documentElement;
     if (darkMode) {
       root.classList.add('dark');
     } else {
@@ -312,6 +362,30 @@ export default function App() {
       // Ignore storage errors
     }
   }, [soundEnabled]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(AUTORUN_STORAGE_KEY, String(autoRunOnSelect));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [autoRunOnSelect]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(VISUAL_FX_STORAGE_KEY, String(visualEffectsEnabled));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [visualEffectsEnabled]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(EDU_ALERTS_STORAGE_KEY, String(showEducationalAlerts));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [showEducationalAlerts]);
 
   const handleToggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
@@ -669,6 +743,33 @@ export default function App() {
     executeRun(solutionAId, solutionBId, mode);
   };
 
+  const orderPrimarySecondary = (id1: string, id2: string): [string, string] => {
+    const item1 = ITEMS_BY_ID[id1];
+    const item2 = ITEMS_BY_ID[id2];
+    if (item1?.kind === 'drug' && item2?.kind === 'fluid') {
+      return [id2, id1];
+    }
+    return [id1, id2];
+  };
+
+  const applySelectionAndMaybeRun = useCallback(
+    (nextA: string, nextB: string, nextMode: CombinationMode) => {
+      if (autoRunOnSelect) {
+        soundEngine.unlock();
+        if (predictFirst && nextA !== nextB) {
+          resetSimulation(nextA, nextB, nextMode);
+          setAwaitingPrediction(true);
+        } else {
+          pendingPredictionRef.current = null;
+          executeRun(nextA, nextB, nextMode);
+        }
+      } else {
+        resetSimulation(nextA, nextB, nextMode);
+      }
+    },
+    [autoRunOnSelect, predictFirst, resetSimulation, executeRun]
+  );
+
   const handleRandomPair = () => {
     soundEngine.unlock();
     let x: string;
@@ -684,29 +785,19 @@ export default function App() {
         y = ITEMS[Math.floor(Math.random() * ITEMS.length)].id;
       } while (y === x);
     }
-    setSolutionAId(x);
-    setSolutionBId(y);
-    if (predictFirst) {
-      resetSimulation(x, y, mode);
-      setAwaitingPrediction(true);
-    } else {
-      pendingPredictionRef.current = null;
-      executeRun(x, y, mode);
-    }
+    const [primaryId, secondaryId] = orderPrimarySecondary(x, y);
+    setSolutionAId(primaryId);
+    setSolutionBId(secondaryId);
+    applySelectionAndMaybeRun(primaryId, secondaryId, mode);
   };
 
   const handleSelectPair = (a: string, b: string) => {
     soundEngine.unlock();
+    const [primaryId, secondaryId] = orderPrimarySecondary(a, b);
     setActiveSection('simulator');
-    setSolutionAId(a);
-    setSolutionBId(b);
-    if (predictFirst) {
-      resetSimulation(a, b, mode);
-      setAwaitingPrediction(true);
-    } else {
-      pendingPredictionRef.current = null;
-      executeRun(a, b, mode);
-    }
+    setSolutionAId(primaryId);
+    setSolutionBId(secondaryId);
+    applySelectionAndMaybeRun(primaryId, secondaryId, mode);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -715,8 +806,39 @@ export default function App() {
     const nextB = solutionAId;
     setSolutionAId(nextA);
     setSolutionBId(nextB);
-    resetSimulation(nextA, nextB, mode);
+    applySelectionAndMaybeRun(nextA, nextB, mode);
   };
+
+  const handleResetProgress = useCallback(() => {
+    setStreak(0);
+    setLanguage('en');
+    setDarkMode(false);
+    setPredictFirst(false);
+    setAutoRunOnSelect(true);
+    setSoundEnabled(true);
+    setVisualEffectsEnabled(true);
+    setShowEducationalAlerts(true);
+    setSolutionAId('LR');
+    setSolutionBId('CRO');
+    setMode('y');
+    setTimeScale(1);
+    setFlowRatePct(100);
+    pendingPredictionRef.current = null;
+    try {
+      localStorage.removeItem(STREAK_STORAGE_KEY);
+      localStorage.removeItem(QUIZ_BEST_SCORE_KEY);
+      localStorage.removeItem(LANGUAGE_STORAGE_KEY);
+      localStorage.removeItem(THEME_STORAGE_KEY);
+      localStorage.removeItem(SOUND_STORAGE_KEY);
+      localStorage.removeItem(AUTORUN_STORAGE_KEY);
+      localStorage.removeItem(VISUAL_FX_STORAGE_KEY);
+      localStorage.removeItem(EDU_ALERTS_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setQuizResetNonce((n) => n + 1);
+    resetSimulation('LR', 'CRO', 'y');
+  }, [resetSimulation]);
 
   const handleTogglePause = () => {
     const s = simRef.current;
@@ -794,12 +916,16 @@ export default function App() {
 
   const itemA = ITEMS_BY_ID[solutionAId] ?? ITEMS[0];
   const itemB = ITEMS_BY_ID[solutionBId] ?? ITEMS[1];
+  const t = TRANSLATIONS[language];
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+    <div
+      dir={language === 'ar' ? 'rtl' : 'ltr'}
+      className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors"
+    >
       {/* Minimal Top Bar */}
       <header className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-6">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-12 sm:h-14 flex items-center justify-between gap-3 sm:gap-6">
           <a
             href="#top"
             onClick={(e) => {
@@ -807,317 +933,187 @@ export default function App() {
               setActiveSection('simulator');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0"
+            className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap truncate"
           >
-            IV Compatibility Lab
+            {t.appName}
           </a>
 
           <div className="flex items-center shrink-0">
             <button
               type="button"
-              onClick={() => setDarkMode((prev) => !prev)}
-              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => setShowSettingsModal(true)}
+              aria-label={t.settings}
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {darkMode ? (
-                <>
-                  <Sun className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Light mode</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Dark mode</span>
-                </>
-              )}
+              <Settings className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t.settings}</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main id="top" className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-24 space-y-6">
-        {/* Compact Teaching Disclaimer Strip + Hero Intro */}
-        <div
-          id="safety"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/90 dark:border-amber-800/80 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2 text-xs text-amber-950 dark:text-amber-200"
-        >
-          <span className="font-medium">
-            ▲ <strong>Teaching tool only</strong> — not for clinical infusion decisions.
-          </span>
-          <button
-            type="button"
-            onClick={() => setShowRestrictionsModal(true)}
-            className="font-semibold text-amber-900 dark:text-amber-300 underline underline-offset-4 hover:text-amber-700 dark:hover:text-amber-100 whitespace-nowrap shrink-0 cursor-pointer"
+      <main id="top" className="max-w-6xl mx-auto px-3 sm:px-6 pt-3 sm:pt-6 pb-24 space-y-4 sm:space-y-5">
+        {/* Compact Teaching Disclaimer Strip */}
+        {showEducationalAlerts && (
+          <div
+            id="safety"
+            className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 rounded-lg border border-amber-300/90 dark:border-amber-800/80 bg-amber-50/80 dark:bg-amber-950/30 px-3 sm:px-3.5 py-2 text-[11px] sm:text-xs text-amber-950 dark:text-amber-200"
           >
-            Alert and Restrictions Details
-          </button>
-        </div>
+            <span className="font-medium">
+              ▲ <strong>{t.teachingOnly}</strong> — {t.notForClinical}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowRestrictionsModal(true)}
+              className="font-semibold text-amber-900 dark:text-amber-300 underline underline-offset-4 hover:text-amber-700 dark:hover:text-amber-100 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {t.alertDetailsBtn}
+            </button>
+          </div>
+        )}
 
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-1.5 sm:gap-2">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
-              Intravenous Drug & Fluid Compatibility Sandbox
+            <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
+              {t.heroTitle}
             </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-              Simulate physical precipitation, emulsion cracking, or hidden degradation, and check
-              infusion drip rates.
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1">
+              {t.heroSubtitle}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 shrink-0">
-            <span>20 agents</span>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 shrink-0">
+            <span>{t.agentsCount}</span>
             <span aria-hidden="true">·</span>
-            <span>32 rules</span>
+            <span>{t.rulesCount}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums">Streak: {streak}</span>
+            <span className="font-mono tabular-nums">
+              {t.streakLabel}: {streak}
+            </span>
           </div>
         </div>
 
         {activeSection === 'simulator' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* First / Beginning: Solution & Mixing Method Controls (5 columns) */}
-              <div className="lg:col-span-5 space-y-4">
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-                  {/* Solution A & B Selectors */}
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] gap-2 items-end">
-                      <SolutionPicker
-                        id="solution-a"
-                        label="Solution A (Primary bag)"
-                        value={solutionAId}
-                        onChange={(nextA) => {
-                          setSolutionAId(nextA);
-                          resetSimulation(nextA, solutionBId, mode);
-                        }}
-                      />
-
-                      <button
-                        type="button"
-                        onClick={handleSwapSolutions}
-                        title="Swap Solution A and Solution B"
-                        aria-label="Swap Solution A and Solution B"
-                        className="h-[38px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                      >
-                        <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
-                      </button>
-
-                      <SolutionPicker
-                        id="solution-b"
-                        label="Solution B (Secondary)"
-                        value={solutionBId}
-                        onChange={(nextB) => {
-                          setSolutionBId(nextB);
-                          resetSimulation(solutionAId, nextB, mode);
-                        }}
-                      />
-                    </div>
-
-                    {/* Combination Mode */}
-                    <div>
-                      <label
-                        htmlFor="combination-mode"
-                        className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1"
-                      >
-                        How are they combined?
-                      </label>
-                      <select
-                        id="combination-mode"
-                        value={mode}
-                        onChange={(e) => {
-                          const nextMode = e.target.value as CombinationMode;
-                          setMode(nextMode);
-                          resetSimulation(solutionAId, solutionBId, nextMode);
-                        }}
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm focus:outline-2 focus:outline-blue-600"
-                      >
-                        {COMBINATION_MODES.map((m) => (
-                          <option key={m.value} value={m.value}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Time Scale & Flow Rate Controls */}
-                    <div className="grid grid-cols-2 gap-4 items-center">
-                      <div>
-                        <label
-                          htmlFor="time-scale"
-                          className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1"
-                        >
-                          Time scale
-                        </label>
-                        <select
-                          id="time-scale"
-                          value={timeScale}
-                          onChange={(e) => setTimeScale(Number(e.target.value))}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm font-mono focus:outline-2 focus:outline-blue-600"
-                        >
-                          <option value={0.5}>0.5x</option>
-                          <option value={1}>1x</option>
-                          <option value={2}>2x</option>
-                          <option value={4}>4x</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between text-xs mb-1">
-                          <label
-                            htmlFor="flow-rate"
-                            className="font-medium text-slate-600 dark:text-slate-300"
-                          >
-                            Flow rate
-                          </label>
-                          <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
-                            {flowRatePct}%
-                          </span>
-                        </div>
-                        <input
-                          id="flow-rate"
-                          type="range"
-                          min={30}
-                          max={200}
-                          value={flowRatePct}
-                          onChange={(e) => setFlowRatePct(Number(e.target.value))}
-                          className="w-full accent-blue-600 cursor-pointer"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Challenge Mode Toggle */}
-                    <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer select-none">
-                      <span className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
-                        <input
-                          type="checkbox"
-                          checked={predictFirst}
-                          onChange={(e) => {
-                            const checked = e.target.checked;
-                            setPredictFirst(checked);
-                            if (!checked) setAwaitingPrediction(false);
-                          }}
-                          className="rounded border-slate-300 dark:border-slate-600 accent-blue-600 w-4 h-4"
-                        />
-                        <span>Predict first (challenge mode)</span>
-                      </span>
-                      <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                        Streak: {streak}
-                      </span>
-                    </label>
-
+          <div className="space-y-4 sm:space-y-5">
+            {/* Fixed (Sticky) Horizontally Scrollable Classic Teaching Cases Strap */}
+            <div
+              role="region"
+              aria-label={t.classicCases}
+              className="sticky top-0 z-30 -mx-3 sm:mx-0 px-3 sm:px-4 py-2 sm:py-2.5 sm:rounded-xl border-b sm:border border-slate-200/90 dark:border-slate-800/90 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-xs space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">
+                  {t.classicCases}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRandomPair}
+                  className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t.randomPair}</span>
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-0.5">
+                {PRESETS.map((preset) => {
+                  const isSelected =
+                    (solutionAId === preset.a && solutionBId === preset.b) ||
+                    (solutionAId === preset.b && solutionBId === preset.a);
+                  const statusTextTone =
+                    preset.status === 'bad'
+                      ? 'text-rose-700 dark:text-rose-400'
+                      : preset.status === 'caution'
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : 'text-emerald-700 dark:text-emerald-400';
+                  return (
                     <button
+                      key={preset.label}
                       type="button"
-                      onClick={handleMixClick}
-                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                      onClick={() => handleSelectPair(preset.a, preset.b)}
+                      className={`snap-start px-2.5 py-1.5 rounded-lg border text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        isSelected
+                          ? 'border-blue-600 dark:border-blue-400 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100'
+                          : `border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 ${statusTextTone}`
+                      }`}
                     >
-                      <Play className="w-4 h-4" aria-hidden="true" />
-                      <span>Mix solutions</span>
+                      {preset.label}
                     </button>
-                  </div>
+                  );
+                })}
+              </div>
+            </div>
 
-                  {/* Prediction Choice Prompt */}
-                  {awaitingPrediction && (
-                    <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
-                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                        What will happen when {itemA.id} meets {itemB.id}? Choose your prediction:
-                      </p>
-                      <div className="grid grid-cols-2 gap-2">
-                        {(['ok', 'caution', 'bad', 'unv'] as PredictionKey[]).map((key) => (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() => handlePredictionChoice(key)}
-                            className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:border-blue-500 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
-                          >
-                            {PREDICTION_LABELS[key]}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Preset Quick Cases */}
-                  <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                        Classic teaching cases
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleRandomPair}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Random pair</span>
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {PRESETS.map((preset) => {
-                        const isSelected =
-                          (solutionAId === preset.a && solutionBId === preset.b) ||
-                          (solutionAId === preset.b && solutionBId === preset.a);
-                        const statusTextTone =
-                          preset.status === 'bad'
-                            ? 'text-rose-700 dark:text-rose-400'
-                            : preset.status === 'caution'
-                              ? 'text-amber-700 dark:text-amber-400'
-                              : 'text-emerald-700 dark:text-emerald-400';
-                        return (
-                          <button
-                            key={preset.label}
-                            type="button"
-                            onClick={() => handleSelectPair(preset.a, preset.b)}
-                            className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                              isSelected
-                                ? 'border-blue-600 dark:border-blue-400 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100'
-                                : `border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 ${statusTextTone}`
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+            {/* Predict-First Challenge Prompt */}
+            {awaitingPrediction && (
+              <div className="rounded-xl border border-blue-300 dark:border-blue-800 bg-blue-50/80 dark:bg-blue-950/30 p-4 space-y-2.5">
+                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  {t.predictPrompt} ({itemA.id} + {itemB.id})
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(['ok', 'caution', 'bad', 'unv'] as PredictionKey[]).map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => handlePredictionChoice(key)}
+                      className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:border-blue-500 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {PREDICTION_LABELS[key]}
+                    </button>
+                  ))}
                 </div>
-
-                {/* Live Finding & Mechanism Card */}
-                <SimulationResultCard
-                  visible={resultVisible}
-                  sameItemSelected={sameItemError}
-                  solutionA={itemA}
-                  solutionB={itemB}
-                  rule={activeRule}
-                  mode={mode}
-                  lastPrediction={lastPredictionResult}
-                />
               </div>
+            )}
 
-              {/* Second / Interactive Infusion Stage (7 columns) */}
-              <div className="lg:col-span-7 space-y-4">
-                <IvApparatus
-                  solutionAId={itemA.id}
-                  solutionAName={itemA.name}
-                  solutionBId={itemB.id}
-                  solutionBName={itemB.name}
-                  mode={mode}
-                  effect={simRef.current.ef}
-                  sim={simSnapshot}
-                  soundEnabled={soundEnabled}
-                  onToggleSound={handleToggleSound}
-                  onStartMix={handleMixClick}
-                  onTogglePause={handleTogglePause}
-                  onStepForward={handleStepForward}
-                  onFlushLine={handleFlushLine}
-                  onToggleRevealChemistry={handleToggleRevealChemistry}
-                  onReset={() => resetSimulation()}
-                />
+            {/* Main Simulation Card with Integrated Solution Pickers, Combination Mode, Side Time Scale & Flow Rate */}
+            <IvApparatus
+              solutionAId={itemA.id}
+              solutionAName={itemA.name}
+              solutionBId={itemB.id}
+              solutionBName={itemB.name}
+              mode={mode}
+              timeScale={timeScale}
+              flowRatePct={flowRatePct}
+              effect={simRef.current.ef}
+              sim={simSnapshot}
+              soundEnabled={soundEnabled}
+              visualEffectsEnabled={visualEffectsEnabled}
+              t={t}
+              onToggleSound={handleToggleSound}
+              onChangeSolutionA={(nextA) => {
+                setSolutionAId(nextA);
+                applySelectionAndMaybeRun(nextA, solutionBId, mode);
+              }}
+              onChangeSolutionB={(nextB) => {
+                setSolutionBId(nextB);
+                applySelectionAndMaybeRun(solutionAId, nextB, mode);
+              }}
+              onSwapSolutions={handleSwapSolutions}
+              onChangeMode={(nextMode) => {
+                setMode(nextMode);
+                applySelectionAndMaybeRun(solutionAId, solutionBId, nextMode);
+              }}
+              onChangeTimeScale={setTimeScale}
+              onChangeFlowRate={setFlowRatePct}
+              onStartMix={handleMixClick}
+              onTogglePause={handleTogglePause}
+              onStepForward={handleStepForward}
+              onFlushLine={handleFlushLine}
+              onToggleRevealChemistry={handleToggleRevealChemistry}
+              onReset={() => resetSimulation()}
+            />
 
-                {resultVisible && !sameItemError && (
-                  <PotencyChart
-                    potency={simSnapshot.potency}
-                    history={simSnapshot.potencyHistory}
-                  />
-                )}
-              </div>
+            {/* Merged Compatibility Result + Active Drug Potency Curve Directly Below Simulation Card */}
+            <SimulationResultCard
+              visible={resultVisible}
+              sameItemSelected={sameItemError}
+              solutionA={itemA}
+              solutionB={itemB}
+              rule={activeRule}
+              mode={mode}
+              potency={simSnapshot.potency}
+              potencyHistory={simSnapshot.potencyHistory}
+              t={t}
+              lastPrediction={lastPredictionResult}
+            />
           </div>
         )}
 
@@ -1137,6 +1133,7 @@ export default function App() {
 
         {activeSection === 'quiz' && (
           <PharmacologyQuiz
+            key={quizResetNonce}
             soundEnabled={soundEnabled}
             onToggleSound={handleToggleSound}
           />
@@ -1144,11 +1141,8 @@ export default function App() {
 
         {/* Scope & Dataset Footer */}
         <footer className="pt-4 pb-6 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <p>
-            Simplified dataset of 20 items. A pair shown as “not in dataset” is unverified, not safe.
-            Concentration, pH, temperature, brand, and contact time all change real-world results.
-          </p>
-          <span className="font-mono whitespace-nowrap shrink-0">IV Compatibility Lab</span>
+          <p>{t.footerNote}</p>
+          <span className="font-mono whitespace-nowrap shrink-0">{t.appName}</span>
         </footer>
       </main>
 
@@ -1160,11 +1154,11 @@ export default function App() {
         <div className="max-w-3xl mx-auto px-2 py-1.5 grid grid-cols-5 gap-1">
           {(
             [
-              { key: 'simulator', label: 'Simulator', Icon: FlaskConical },
-              { key: 'matrix', label: 'Matrix', Icon: Grid3x3 },
-              { key: 'calculator', label: 'Calculator', Icon: Calculator },
-              { key: 'reference', label: 'Reference', Icon: BookOpen },
-              { key: 'quiz', label: 'Quiz', Icon: ClipboardCheck },
+              { key: 'simulator', label: t.navSimulator, Icon: FlaskConical },
+              { key: 'matrix', label: t.navMatrix, Icon: Grid3x3 },
+              { key: 'calculator', label: t.navCalculator, Icon: Calculator },
+              { key: 'reference', label: t.navReference, Icon: BookOpen },
+              { key: 'quiz', label: t.navQuiz, Icon: ClipboardCheck },
             ] as const
           ).map(({ key, label, Icon }) => {
             const isActive = activeSection === key;
@@ -1200,6 +1194,32 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      {/* Settings Modal */}
+      <SettingsModal
+        open={showSettingsModal}
+        onClose={() => setShowSettingsModal(false)}
+        t={t}
+        language={language}
+        onChangeLanguage={setLanguage}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+        predictFirst={predictFirst}
+        onTogglePredictFirst={(next) => {
+          setPredictFirst(next);
+          if (!next) setAwaitingPrediction(false);
+        }}
+        autoRunOnSelect={autoRunOnSelect}
+        onToggleAutoRunOnSelect={setAutoRunOnSelect}
+        soundEnabled={soundEnabled}
+        onToggleSound={handleToggleSound}
+        visualEffectsEnabled={visualEffectsEnabled}
+        onToggleVisualEffects={setVisualEffectsEnabled}
+        showEducationalAlerts={showEducationalAlerts}
+        onToggleEducationalAlerts={setShowEducationalAlerts}
+        streak={streak}
+        onResetProgress={handleResetProgress}
+      />
 
       {/* Alert and Restrictions Details Modal */}
       {showRestrictionsModal && (
@@ -1273,7 +1293,7 @@ export default function App() {
                 onClick={() => setShowRestrictionsModal(false)}
                 className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer"
               >
-                Close details
+                {t.closeBtn}
               </button>
             </div>
           </div>

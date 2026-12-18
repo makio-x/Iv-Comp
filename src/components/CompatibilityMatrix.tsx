@@ -59,12 +59,12 @@ export const CompatibilityMatrix: React.FC<CompatibilityMatrixProps> = ({
       className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
     >
       {/* Left 20x20 Matrix Grid */}
-      <div className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+      <div className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 mb-4">
           <div>
             <h2
               id="matrix-heading"
-              className="text-lg font-semibold text-slate-900 dark:text-slate-100"
+              className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100"
             >
               20×20 Pair Compatibility Matrix
             </h2>
@@ -74,7 +74,7 @@ export const CompatibilityMatrix: React.FC<CompatibilityMatrixProps> = ({
           </div>
 
           <div
-            className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800"
+            className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 max-w-full overflow-x-auto no-scrollbar"
             role="group"
             aria-label="Filter matrix pairs by status"
           >
@@ -90,7 +90,7 @@ export const CompatibilityMatrix: React.FC<CompatibilityMatrixProps> = ({
                 key={key}
                 type="button"
                 onClick={() => setFilter(key)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   filter === key
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
